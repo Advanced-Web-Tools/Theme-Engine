@@ -2,6 +2,7 @@
 
 namespace ThemeEngine\service;
 
+use database\DatabaseDialect;
 use database\interface\ITransactionalProvider;
 use PDO;
 use ThemeEngine\service\contracts\IStore;
@@ -35,11 +36,17 @@ final class DatabaseStore implements IStore
     {
         $this->transaction(function () use ($changes): void {
             $args = [':id' => self::SITE_APPEARANCE_ID];
+            $dialect = DatabaseDialect::current();
+            $onConflict = match ($dialect) {
+                'sqlite', 'pgsql' => 'ON CONFLICT (id) DO NOTHING',
+                default => 'ON DUPLICATE KEY UPDATE id = id',
+            };
             $this->write(
-                "INSERT INTO theme_engine_state (id, payload) VALUES (:id, '{}') ON DUPLICATE KEY UPDATE id = id",
+                "INSERT INTO theme_engine_state (id, payload) VALUES (:id, '{}') " . $onConflict,
                 $args,
             );
-            $appearance = array_replace($this->readSiteAppearance(lock: true), $changes);
+            // The insert acquires the write lock on SQLite for the rest of the transaction.
+            $appearance = array_replace($this->readSiteAppearance(lock: $dialect !== 'sqlite'), $changes);
             $this->write('UPDATE theme_engine_state SET payload = :payload WHERE id = :id',
                 $args + [':payload' => json_encode($appearance, JSON_THROW_ON_ERROR)]);
         });
