@@ -1,7 +1,7 @@
 @extends('Dashboard.views.templates.main')
 
 @section('content')
-    <link rel="stylesheet" href="/dashboard/customization/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="{{ \ThemeEngine\service\customization\CustomizationAssets::FONT_AWESOME_STYLESHEET }}">
     <link rel="stylesheet" href="/dashboard/customization/themes.css">
 
     <div class="theme-customization">

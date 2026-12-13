@@ -191,7 +191,7 @@ On screens up to 1024 pixels wide or with a coarse pointer, switching is disable
 
 Preview controls follow the dashboard's saved light/dark preference, falling back to the system preference. Separate windows apply it before styles load and synchronize changes from other dashboard windows.
 
-Customization tabs, devices, navigation, and form actions use AWT's bundled Font Awesome Free 6.5 assets through fixed CSS and allowlisted WOFF2 routes. Decorative icons retain visible labels. Headings, metadata, status badges, and feedback use plain text.
+Customization tabs, devices, navigation, and form actions load Font Awesome Free 6.5.2 from cdnjs. Existing asset routes redirect to the CDN and accept only the known WOFF2 filenames. Decorative icons retain visible labels. Headings, metadata, status badges, and feedback use plain text.
 
 Settings, default layout, page overrides, widget placements, and preset-name forms track unsaved changes. The message includes a Save button for each changed form, labeled by action or page name. It submits the original form with native validation, CSRF, and theme context. Restoring original values clears the indicator. Leaving triggers the browser reminder; submitting one changed form still protects pending changes in other forms.
 

@@ -4,9 +4,12 @@ namespace ThemeEngine\service\customization;
 
 use response\Response;
 
-/** Serves package assets while keeping font requests inside a fixed allowlist. */
+/** Serves package assets and resolves Font Awesome CDN resources. */
 final class CustomizationAssets
 {
+    private const FONT_AWESOME_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2';
+    public const FONT_AWESOME_STYLESHEET = self::FONT_AWESOME_CDN . '/css/all.min.css';
+
     private const FONT_FILES = [
         'fa-solid-900.woff2',
         'fa-regular-400.woff2',
@@ -43,7 +46,7 @@ final class CustomizationAssets
 
     public function fontAwesomeCss(): Response
     {
-        return Response::make()->file(SRC . 'vendor/fontawesome-free-6.5-web/css/all.min.css')->asCss();
+        return Response::make(302)->header('Location', self::FONT_AWESOME_STYLESHEET);
     }
 
     public function fontAwesomeFont(array|string $params): Response
@@ -52,12 +55,7 @@ final class CustomizationAssets
         if (!in_array($font, self::FONT_FILES, true)) {
             return Response::make(404)->asText();
         }
-        // AWT has no font sender: the binary sender preserves the explicit inline MIME headers.
-        return Response::make()
-            ->file(SRC . 'vendor/fontawesome-free-6.5-web/webfonts/' . $font)
-            ->asFile()
-            ->header('Content-Type', 'font/woff2')
-            ->header('Content-Disposition', 'inline');
+        return Response::make(302)->header('Location', self::FONT_AWESOME_CDN . '/webfonts/' . $font);
     }
 
     private function asset(string $file, string $mime): Response

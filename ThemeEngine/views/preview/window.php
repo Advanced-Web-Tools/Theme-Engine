@@ -8,7 +8,7 @@
         <link rel="icon" href="<?= $favicon ?>">
     <?php endif; ?>
     <script src="/dashboard/customization/preview-theme.js"></script>
-    <link rel="stylesheet" href="/dashboard/customization/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="<?= \ThemeEngine\service\customization\CustomizationAssets::FONT_AWESOME_STYLESHEET ?>">
     <link rel="stylesheet" href="/dashboard/customization/themes.css">
 </head>
 <body class="theme-preview-window">
