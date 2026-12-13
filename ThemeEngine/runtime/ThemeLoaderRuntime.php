@@ -6,7 +6,7 @@ use Dashboard\api\events\WidgetRegistrationListener;
 use Dashboard\api\events\WidgetRegistryEvent;
 use Dashboard\api\widget\DashboardWidget;
 use Dashboard\api\widget\WidgetDefinition;
-use database\provider\DatabaseProvider;
+use dbms\facade\DataBase;
 use object\ObjectFactory;
 use runtime\api\RuntimeAPI;
 use ThemeEngine\api\events\SidebarWidgetRegistryEvent;
@@ -25,14 +25,14 @@ final class ThemeLoaderRuntime extends RuntimeAPI
 {
     public function main(): void
     {
-        $provider = new DatabaseProvider();
-        $registry = $this->loadThemeRegistry($provider);
+        $database = new DataBase();
+        $registry = $this->loadThemeRegistry($database);
         $this->eventDispatcher->addListener(SidebarWidgetRegistryEvent::NAME, new DefaultSidebarWidgets($registry));
         $cacheRoot = rtrim(COMPILED, '/\\') . '/ThemeEngine';
 
         $engine = new Engine(
             $registry,
-            new DatabaseStore($provider),
+            new DatabaseStore($database),
             new JsonSourceCache($cacheRoot),
             $this->eventDispatcher,
         );
@@ -47,9 +47,9 @@ final class ThemeLoaderRuntime extends RuntimeAPI
         $this->registerWidgets($engine);
     }
 
-    private function loadThemeRegistry(DatabaseProvider $provider): ThemeRegistry
+    private function loadThemeRegistry(DataBase $database): ThemeRegistry
     {
-        return (new ThemePackageLoader($provider, PACKAGES))->load();
+        return (new ThemePackageLoader($database, PACKAGES))->load();
     }
 
     private function registerWidgets(Engine $engine): void

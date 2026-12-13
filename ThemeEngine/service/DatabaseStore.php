@@ -2,8 +2,9 @@
 
 namespace ThemeEngine\service;
 
-use database\DatabaseDialect;
-use database\interface\ITransactionalProvider;
+use dbms\facade\DataBase;
+use dbms\provider\sql\IPdoConnection;
+use dbms\query\Filter;
 use PDO;
 use ThemeEngine\service\contracts\IStore;
 
@@ -12,19 +13,17 @@ final class DatabaseStore implements IStore
 {
     private const SITE_APPEARANCE_ID = 2;
 
-    public function __construct(private readonly ITransactionalProvider $db) {}
+    public function __construct(private readonly DataBase $db) {}
 
     public function state(): array
     {
-        $row = $this->row('SELECT payload FROM theme_engine_state WHERE id = 1');
+        $row = $this->db->source('theme_engine_state')->whereEquals('id', 1)->first();
         return $row ? json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR) : Engine::defaultState();
     }
 
     public function saveState(array $state): void
     {
-        $this->write('UPDATE theme_engine_state SET payload = :payload WHERE id = 1', [
-            ':payload' => json_encode($state, JSON_THROW_ON_ERROR),
-        ]);
+        $this->db->source('theme_engine_state')->whereEquals('id', 1)->update(['payload' => json_encode($state, JSON_THROW_ON_ERROR)]);
     }
 
     public function siteAppearance(): array
@@ -36,7 +35,7 @@ final class DatabaseStore implements IStore
     {
         $this->transaction(function () use ($changes): void {
             $args = [':id' => self::SITE_APPEARANCE_ID];
-            $dialect = DatabaseDialect::current();
+            $dialect = $this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME);
             $onConflict = match ($dialect) {
                 'sqlite', 'pgsql' => 'ON CONFLICT (id) DO NOTHING',
                 default => 'ON DUPLICATE KEY UPDATE id = id',
@@ -61,30 +60,26 @@ final class DatabaseStore implements IStore
 
     public function config(int $packageId): array
     {
-        $row = $this->row('SELECT payload FROM theme_engine_settings WHERE package_id = :id', [':id' => $packageId]);
+        $row = $this->db->source('theme_engine_settings')->whereEquals('package_id', $packageId)->first();
         return $row ? json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR) : ['settings' => [], 'pages' => []];
     }
 
     public function saveConfig(int $packageId, array $config): void
     {
-        // MySQL/MariaDB atomic upsert; package_id is the primary key.
+        $clause = match ($this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            'sqlite', 'pgsql' => 'ON CONFLICT (package_id) DO UPDATE SET payload = excluded.payload',
+            default => 'ON DUPLICATE KEY UPDATE payload = VALUES(payload)',
+        };
         $this->write(
-            'INSERT INTO theme_engine_settings (package_id, payload) VALUES (:id, :payload) ON DUPLICATE KEY UPDATE payload = VALUES(payload)',
+            'INSERT INTO theme_engine_settings (package_id, payload) VALUES (:id, :payload) ' . $clause,
             [':id' => $packageId, ':payload' => json_encode($config, JSON_THROW_ON_ERROR)],
         );
     }
 
     public function presets(int $packageId): array
     {
-        $statement = $this->db->execute(
-            'SELECT id, name, payload FROM theme_engine_presets WHERE package_id = :id ORDER BY id',
-            [':id' => $packageId],
-        );
-        try {
-            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
-        } finally {
-            $statement->closeCursor();
-        }
+        $rows = $this->db->source('theme_engine_presets')->select(['id', 'name', 'payload'])
+            ->whereEquals('package_id', $packageId)->orderByAscending('id')->get();
         foreach ($rows as &$row) {
             $row['payload'] = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
         }
@@ -93,19 +88,20 @@ final class DatabaseStore implements IStore
 
     public function savePreset(int $packageId, string $name, array $payload): int
     {
-        $this->write(
-            'INSERT INTO theme_engine_presets (package_id, name, payload) VALUES (:id, :name, :payload)',
-            [':id' => $packageId, ':name' => $name, ':payload' => json_encode($payload, JSON_THROW_ON_ERROR)],
-        );
-        return $this->db->lastInsertId();
+        $id = $this->db->source('theme_engine_presets')->insert([
+            'package_id' => $packageId, 'name' => $name, 'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+        ]);
+        if ($id === null) {
+            throw new \RuntimeException('Theme preset ID was not returned.');
+        }
+        return (int) $id;
     }
 
     public function deletePreset(int $packageId, int $id): void
     {
-        $this->write(
-            'DELETE FROM theme_engine_presets WHERE package_id = :package AND id = :id',
-            [':package' => $packageId, ':id' => $id],
-        );
+        $this->db->source('theme_engine_presets')
+            ->where(Filter::allOf(Filter::eq('package_id', $packageId), Filter::eq('id', $id)))
+            ->delete();
     }
 
     public function transaction(callable $callback): mixed
@@ -115,7 +111,7 @@ final class DatabaseStore implements IStore
 
     private function row(string $sql, array $args = []): ?array
     {
-        $statement = $this->db->execute($sql, $args);
+        $statement = $this->execute($sql, $args);
         try {
             return $statement->fetch(PDO::FETCH_ASSOC) ?: null;
         } finally {
@@ -125,6 +121,22 @@ final class DatabaseStore implements IStore
 
     private function write(string $sql, array $args): void
     {
-        $this->db->execute($sql, $args)->closeCursor();
+        $this->execute($sql, $args)->closeCursor();
+    }
+
+    private function execute(string $sql, array $arguments): \PDOStatement
+    {
+        $statement = $this->pdo()->prepare($sql);
+        $statement->execute($arguments);
+        return $statement;
+    }
+
+    private function pdo(): PDO
+    {
+        $connection = $this->db->connection();
+        if (!$connection instanceof IPdoConnection || ($pdo = $connection->pdo()) === null) {
+            throw new \LogicException('Atomic theme settings writes require a SQL connection.');
+        }
+        return $pdo;
     }
 }

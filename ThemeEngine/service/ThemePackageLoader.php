@@ -2,28 +2,20 @@
 
 namespace ThemeEngine\service;
 
-use database\interface\IProvider;
-use PDO;
+use dbms\facade\DataBase;
 use ThemeEngine\api\ThemeRecord;
 
 /** Converts installed package metadata into theme records and dependency status. */
 final class ThemePackageLoader
 {
     public function __construct(
-        private readonly IProvider $provider,
+        private readonly DataBase $database,
         private readonly string $packageRoot,
     ) {}
 
     public function load(): ThemeRegistry
     {
-        $statement = $this->provider->execute(
-            'SELECT id, type, name, version, status, description, icon, preview_image, dependencies, author, license, license_url, minimum_awt_version, maximum_awt_version, installation_date FROM awt_package',
-        );
-        try {
-            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
-        } finally {
-            $statement->closeCursor();
-        }
+        $rows = $this->database->source('awt_package')->get();
 
         $registry = new ThemeRegistry();
         $installedPackages = array_column($rows, null, 'name');

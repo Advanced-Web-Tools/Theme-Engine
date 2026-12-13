@@ -21,7 +21,7 @@ Requirements include PHP 8.2 or later, MySQL/MariaDB, URPC 1.1.1 or later, and D
 
 Package enablement and theme activation are separate. Several theme packages may be enabled, but only the active theme registers public routes through ThemeEngine.
 
-`install.php` creates the package's MySQL/MariaDB tables through AWT TableWizard and associates table ownership with the ThemeEngine package ID. Configuration is stored in these tables rather than AWT Settings. Installation must run the post-install hook; unpacking the ZIP alone is insufficient.
+`install.php` creates the package's MySQL/MariaDB tables through the AWT DBMS schema API and associates table ownership with the ThemeEngine package ID. Configuration is stored in these tables rather than AWT Settings. Installation must run the post-install hook; unpacking the ZIP alone is insufficient.
 
 ## Code organization
 
